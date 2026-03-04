@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+
+<html lang="ca">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>NutriCheck - App d'Intoleràncies</title>
+
+    <!-- Tailwind CSS CDN -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- React & ReactDOM CDNs -->
+
+    <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
+
+    <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+
+    <!-- Babel per a JSX -->
+
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Lucide Icons Core -->
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    
+
+    <style>
+
+        /* Amagar scrollbar */
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        
+
+        body {
+
+            background-color: #f1f5f9; /* Slate-100 */
+
+            margin: 0;
+
+            padding: 0;
+
+            overflow-x: hidden;
+
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+        }
+
+
+
+        .fade-in {
+
+            animation: fadeIn 0.3s ease-out forwards;
+
+        }
+
+
+
+        @keyframes fadeIn {
+
+            from { opacity: 0; transform: translateY(5px); }
+
+            to { opacity: 1; transform: translateY(0); }
+
+        }
+
+
+
+        .tab-active {
+
+            color: #4f46e5;
+
+            background-color: #eef2ff;
+
+            border-radius: 0.75rem;
+
+        }
+
+
+
+        /* Estil per a les targetes del menú */
+
+        .meal-card {
+
+            transition: all 0.2s ease;
+
+        }
+
+        .meal-card:active {
+
+            transform: scale(0.98);
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <div id="root"></div>
+
+
+
+    <script type="text/babel">
+
+        const { useState, useMemo, useEffect, useRef } = React;
+
+        
+
+        /**
+
+         * Component d'icona segur per a Lucide en CDN
+
+         */
+
+        const Icon = ({ name, size = 18, className = "" }) => {
+
+            const wrapperRef = useRef(null);
+
+
+
+            useEffect(() => {
+
+                if (window.lucide && wrapperRef.current) {
+
+                    wrapperRef.current.innerHTML = `<i data-lucide="${name}"></i>`;
+
+                    window.lucide.createIcons({
+
+                        attrs: {
+
+                            width: size,
+
+                            height: size,
+
+                            class: className
+
+                        },
+
+                        nameAttr: 'data-lucide'
+
+                    });
+
+                }
+
+            }, [name, size, className]);
+
+
+
+            return <span ref={wrapperRef} className="inline-flex items-center justify-center pointer-events-none" />;
+
+        };
+
+
+
+        // --- DADES DE RESTRICCIONS ---
+
+        const ALL_RESTRICTIONS = [
+
+            { id: 'sorbitol', name: 'Sorbitol' },
+
+            { id: 'fructose', name: 'Fructosa' },
+
+            { id: 'histamine', name: 'Histamina' },
+
+            { id: 'celiac', name: 'Gluten' },
+
+            { id: 'lactose', name: 'Lactosa' },
+
+            { id: 'egg', name: 'Ou' },
+
+            { id: 'fish', name: 'Peix' },
+
+            { id: 'crustaceans', name: 'Crustacis' },
+
+            { id: 'soy', name: 'Soja' },
+
+            { id: 'nuts', name: 'Fruits Closca' }
+
+        ];
+
+
+
+        // --- BASE DE DADES D'ALIMENTS ---
+
+        const FOODS = [
+
+            { id: 1, name: 'Pa de Sarraí amb oli', course: 'breakfast', category: 'Cereals', details: { celiac: 0 } },
+
+            { id: 2, name: 'Iogurt de coco natural', course: 'breakfast', category: 'Lactis', details: { lactose: 0 } },
+
+            { id: 3, name: 'Truita de clares', course: 'breakfast', category: 'Proteïna', details: { egg: 2 } },
+
+            { id: 4, name: 'Beguda d’ametlla', course: 'breakfast', category: 'Beguda', details: { nuts: 2, lactose: 0 } },
+
+            { id: 5, name: 'Crema de carbassó', course: 'first', category: 'Verdura', details: { sorbitol: 0, lactose: 0 } },
+
+            { id: 6, name: 'Arròs blanc amb oli', course: 'first', category: 'Cereals', details: { celiac: 0, fructose: 0 } },
+
+            { id: 13, name: 'Amanida de ruca i canonges', course: 'first', category: 'Verdura', details: { histamine: 0 } },
+
+            { id: 14, name: 'Sopa de pistons sense gluten', course: 'first', category: 'Cereals', details: { celiac: 0 } },
+
+            { id: 15, name: 'Patata i mongeta tendra', course: 'first', category: 'Verdura', details: { sorbitol: 0 } },
+
+            { id: 7, name: 'Lluç al vapor', course: 'second', category: 'Peix', details: { fish: 2, histamine: 1 } },
+
+            { id: 8, name: 'Pit de pollastre', course: 'second', category: 'Carn', details: { histamine: 0, celiac: 0 } },
+
+            { id: 16, name: 'Hamburguesa de vedella', course: 'second', category: 'Carn', details: { histamine: 0 } },
+
+            { id: 17, name: 'Tofu grillat', course: 'second', category: 'Proteïna', details: { soy: 2 } },
+
+            { id: 18, name: 'Gall dindi rostit', course: 'second', category: 'Carn', details: { histamine: 0 } },
+
+            { id: 9, name: 'Papaya madura', course: 'dessert', category: 'Fruita', details: { sorbitol: 0, fructose: 0 } },
+
+            { id: 10, name: 'Iogurt sense lactosa', course: 'dessert', category: 'Lactis', details: { lactose: 0 } },
+
+            { id: 19, name: 'Poma al forn', course: 'dessert', category: 'Fruita', details: { sorbitol: 2, fructose: 2 } },
+
+            { id: 20, name: 'Gelatina de fruites', course: 'dessert', category: 'Postre', details: { histamine: 0 } },
+
+            { id: 11, name: 'Plàtan poc madur', course: 'snack', category: 'Fruita', details: { fructose: 0 } },
+
+            { id: 12, name: 'Tortita d’arròs', course: 'snack', category: 'Cereals', details: { celiac: 0 } },
+
+            { id: 21, name: 'Nous', course: 'snack', category: 'Fruits Secs', details: { nuts: 2, histamine: 1 } }
+
+        ];
+
+
+
+        // --- COMPONENTS DE LLISTA ---
+
+        const MealRow = ({ label, name, color, last }) => {
+
+            const colors = {
+
+                blue: "text-blue-600 bg-blue-50/50",
+
+                indigo: "text-indigo-600 bg-white",
+
+                green: "text-green-700 bg-green-50/50",
+
+                slate: "text-slate-500 bg-slate-50/50"
+
+            };
+
+            return (
+
+                <div className={`p-3 flex items-center justify-between ${colors[color] || colors.slate} ${!last ? 'border-b border-slate-100' : ''}`}>
+
+                    <div className="flex flex-col">
+
+                        <span className="text-[7px] font-black uppercase opacity-60 tracking-widest">{label}</span>
+
+                        <p className="text-sm font-bold text-slate-800 leading-tight">{name}</p>
+
+                    </div>
+
+                    <Icon name="check-circle" className="opacity-20" size={16} />
+
+                </div>
+
+            );
+
+        };
+
+
+
+        const App = () => {
+
+            const [activeTab, setActiveTab] = useState('planner');
+
+            const [userIntolerances, setUserIntolerances] = useState(['celiac', 'lactose']);
+
+            const [searchQuery, setSearchQuery] = useState('');
+
+            const [isGenerating, setIsGenerating] = useState(false);
+
+            const [expandedAllergen, setExpandedAllergen] = useState(null);
+
+
+
+            useEffect(() => {
+
+                setIsGenerating(true);
+
+                const timer = setTimeout(() => setIsGenerating(false), 300);
+
+                return () => clearTimeout(timer);
+
+            }, [userIntolerances]);
+
+
+
+            const getOverallStatus = (food) => {
+
+                let maxGrade = 0;
+
+                userIntolerances.forEach(intId => {
+
+                    const grade = food.details?.[intId] ?? 0;
+
+                    if (grade > maxGrade) maxGrade = grade;
+
+                });
+
+                return maxGrade;
+
+            };
+
+
+
+            const filteredFoods = useMemo(() => {
+
+                const query = searchQuery.toLowerCase().trim();
+
+                if (!query) return [];
+
+                return FOODS.filter(f => f.name.toLowerCase().includes(query));
+
+            }, [searchQuery]);
+
+
+
+            const menu = useMemo(() => {
+
+                const safe = FOODS.filter(f => getOverallStatus(f) === 0);
+
+                const shuffle = (list) => [...list].sort(() => Math.random() - 0.5);
+
+                const pick = (list, i = 0) => shuffle(list)[i] || { name: 'Opció segura' };
+
+                
+
+                return {
+
+                    breakfast: pick(safe.filter(f => f.course === 'breakfast')),
+
+                    lunch: {
+
+                        first: pick(safe.filter(f => f.course === 'first')),
+
+                        second: pick(safe.filter(f => f.course === 'second')),
+
+                        dessert: pick(safe.filter(f => f.course === 'dessert'))
+
+                    },
+
+                    snack: pick(safe.filter(f => f.course === 'snack')),
+
+                    dinner: {
+
+                        first: pick(safe.filter(f => f.course === 'first'), 1),
+
+                        second: pick(safe.filter(f => f.course === 'second'), 1),
+
+                        dessert: pick(safe.filter(f => f.course === 'dessert'), 1)
+
+                    }
+
+                };
+
+            }, [userIntolerances, isGenerating]);
+
+
+
+            return (
+
+                <div className="min-h-screen bg-slate-100 flex flex-col max-w-4xl mx-auto shadow-xl">
+
+                    {/* Header Ultra Compacte */}
+
+                    <header className="bg-white sticky top-0 shadow-sm border-b z-30 p-2 md:p-3">
+
+                        <div className="flex justify-between items-center mb-2 px-2">
+
+                            <div className="flex items-center gap-2">
+
+                                <Icon name="shield-check" className="text-indigo-600" size={22} />
+
+                                <h1 className="text-lg font-black text-indigo-600 italic tracking-tighter leading-none uppercase">NutriCheck</h1>
+
+                            </div>
+
+                            <div className="p-1.5 bg-slate-100 rounded-lg text-slate-400">
+
+                                <Icon name="user" size={14} />
+
+                            </div>
+
+                        </div>
+
+                        
+
+                        <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar items-center px-1">
+
+                            <span className="text-[7px] font-black uppercase text-slate-300 tracking-tighter mr-1">Activa:</span>
+
+                            {ALL_RESTRICTIONS.map(res => (
+
+                                <button 
+
+                                    key={res.id}
+
+                                    onClick={() => setUserIntolerances(prev => 
+
+                                        prev.includes(res.id) ? prev.filter(i => i !== res.id) : [...prev, res.id]
+
+                                    )}
+
+                                    className={`px-2.5 py-1 rounded-lg text-[9px] font-bold whitespace-nowrap border transition-all flex items-center gap-1 ${
+
+                                        userIntolerances.includes(res.id) 
+
+                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' 
+
+                                        : 'bg-white text-slate-400 border-slate-100'
+
+                                    }`}
+
+                                >
+
+                                    {userIntolerances.includes(res.id) && <Icon name="check" size={8} />}
+
+                                    {res.name}
+
+                                </button>
+
+                            ))}
+
+                        </div>
+
+                    </header>
+
+
+
+                    {/* Contingut Principal */}
+
+                    <main className="flex-1 overflow-y-auto p-3 pb-24 no-scrollbar">
+
+                        
+
+                        {/* 1. GUIA D'AL·LÈRGENS */}
+
+                        {activeTab === 'info' && (
+
+                            <div className="fade-in max-w-2xl mx-auto">
+
+                                <div className="flex items-center gap-2 mb-3 px-1">
+
+                                    <Icon name="book-open" className="text-indigo-600" size={20} />
+
+                                    <h2 className="text-xl font-black text-slate-800 tracking-tight">Guia Oficial</h2>
+
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
+                                    {ALL_RESTRICTIONS.map(res => (
+
+                                        <div key={res.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-all">
+
+                                            <button 
+
+                                                onClick={() => setExpandedAllergen(expandedAllergen === res.id ? null : res.id)} 
+
+                                                className="w-full p-3 flex justify-between items-center font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+
+                                            >
+
+                                                <span className="flex items-center gap-2 text-xs">
+
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+
+                                                    {res.name}
+
+                                                </span>
+
+                                                <Icon name={expandedAllergen === res.id ? "chevron-up" : "chevron-down"} size={14} className="text-slate-300" />
+
+                                            </button>
+
+                                            {expandedAllergen === res.id && (
+
+                                                <div className="px-4 pb-4 text-[11px] text-slate-500 border-t border-slate-50 pt-2 leading-normal bg-indigo-50/10">
+
+                                                    Declaració obligatòria a la UE. Cal revisar traces en productes processats.
+
+                                                </div>
+
+                                            )}
+
+                                        </div>
+
+                                    ))}
+
+                                </div>
+
+                            </div>
+
+                        )}
+
+
+
+                        {/* 2. CERCA D'ALIMENTS */}
+
+                        {activeTab === 'dictionary' && (
+
+                            <div className="fade-in max-w-xl mx-auto">
+
+                                <div className="relative mb-4">
+
+                                    <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+
+                                    <input 
+
+                                        type="text" 
+
+                                        placeholder="Busca aliment..." 
+
+                                        className="w-full pl-10 pr-10 py-3 rounded-xl shadow-sm border border-slate-200 focus:ring-2 focus:ring-indigo-100 text-sm outline-none transition-all text-slate-700 bg-white"
+
+                                        value={searchQuery}
+
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+
+                                    />
+
+                                    {searchQuery && (
+
+                                        <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 bg-slate-100 rounded-full">
+
+                                            <Icon name="x" size={12} className="text-slate-500" />
+
+                                        </button>
+
+                                    )}
+
+                                </div>
+
+                                <div className="space-y-2">
+
+                                    {filteredFoods.length > 0 ? (
+
+                                        filteredFoods.map(food => (
+
+                                            <div key={food.id} className={`p-3 rounded-xl border flex justify-between items-center transition-all ${getOverallStatus(food) === 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+
+                                                <div>
+
+                                                    <h3 className="font-bold text-sm leading-tight">{food.name}</h3>
+
+                                                    <p className="text-[8px] opacity-60 uppercase font-black">{food.category}</p>
+
+                                                </div>
+
+                                                <Icon name={getOverallStatus(food) === 0 ? "check-circle" : "x-circle"} size={18} />
+
+                                            </div>
+
+                                        ))
+
+                                    ) : (
+
+                                        <div className="text-center py-10 px-6 bg-white rounded-2xl border-2 border-dashed border-slate-200">
+
+                                            <Icon name="search" className="mx-auto mb-2 text-slate-200" size={24} />
+
+                                            <p className="text-xs text-slate-400 italic">Escriu un aliment per comprovar-lo.</p>
+
+                                        </div>
+
+                                    )}
+
+                                </div>
+
+                            </div>
+
+                        )}
+
+
+
+                        {/* 3. PLANIFICADOR DE MENÚS */}
+
+                        {activeTab === 'planner' && (
+
+                            <div className="fade-in space-y-4 max-w-2xl mx-auto">
+
+                                <div className="bg-indigo-600 p-5 rounded-2xl text-white shadow-md flex justify-between items-center relative overflow-hidden">
+
+                                    <Icon name="sparkles" className="absolute -right-2 -top-2 w-16 h-16 opacity-10 rotate-12" />
+
+                                    <div className="relative z-10">
+
+                                        <h2 className="text-xl font-black italic tracking-tighter leading-none uppercase">Menú Segur</h2>
+
+                                        <p className="text-indigo-100 text-[9px] font-medium uppercase tracking-widest mt-1">Generat pel teu perfil</p>
+
+                                    </div>
+
+                                    {isGenerating ? <Icon name="refresh-cw" className="animate-spin" size={18} /> : <Icon name="check-circle" size={18} />}
+
+                                </div>
+
+                                
+
+                                {isGenerating ? (
+
+                                    <div className="flex flex-col items-center justify-center py-10 text-slate-300">
+
+                                        <Icon name="loader" className="animate-spin mb-2" size={24} />
+
+                                        <p className="text-[9px] font-black uppercase tracking-widest">Calculant...</p>
+
+                                    </div>
+
+                                ) : (
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                                        <div className="space-y-4">
+
+                                            <div className="space-y-1.5">
+
+                                                <p className="text-[8px] font-black uppercase text-slate-400 tracking-[0.2em] px-2 flex items-center gap-2"><Icon name="coffee" size={10} className="text-orange-400" /> Esmorzar</p>
+
+                                                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 font-bold text-slate-800 text-sm flex justify-between items-center">
+
+                                                    {menu.breakfast.name}
+
+                                                    <Icon name="check" className="text-green-500" size={14} />
+
+                                                </div>
+
+                                            </div>
+
+                                            <div className="space-y-1.5">
+
+                                                <p className="text-[8px] font-black uppercase text-slate-400 tracking-[0.2em] px-2 flex items-center gap-2"><Icon name="sun" size={10} className="text-yellow-500" /> Dinar</p>
+
+                                                <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden text-slate-800">
+
+                                                    <MealRow label="Primer" name={menu.lunch.first.name} color="blue" />
+
+                                                    <MealRow label="Segon" name={menu.lunch.second.name} color="indigo" />
+
+                                                    <MealRow label="Postre" name={menu.lunch.dessert.name} color="green" last />
+
+                                                </div>
+
+                                            </div>
+
+                                        </div>
+
+
+
+                                        <div className="space-y-4">
+
+                                            <div className="space-y-1.5">
+
+                                                <p className="text-[8px] font-black uppercase text-slate-400 tracking-[0.2em] px-2 flex items-center gap-2"><Icon name="apple" size={10} className="text-red-400" /> Berenar</p>
+
+                                                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 font-bold text-slate-800 text-sm flex justify-between items-center">
+
+                                                    {menu.snack.name}
+
+                                                    <Icon name="check" className="text-green-500" size={14} />
+
+                                                </div>
+
+                                            </div>
+
+                                            <div className="space-y-1.5">
+
+                                                <p className="text-[8px] font-black uppercase text-slate-400 tracking-[0.2em] px-2 flex items-center gap-2"><Icon name="moon" size={10} className="text-indigo-400" /> Sopar</p>
+
+                                                <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden text-slate-800">
+
+                                                    <MealRow label="Primer" name={menu.dinner.first.name} color="slate" />
+
+                                                    <MealRow label="Segon" name={menu.dinner.second.name} color="indigo" />
+
+                                                    <MealRow label="Postre" name={menu.dinner.dessert.name} color="green" last />
+
+                                                </div>
+
+                                            </div>
+
+                                        </div>
+
+                                    </div>
+
+                                )}
+
+                            </div>
+
+                        )}
+
+                    </main>
+
+
+
+                    {/* Navbar Compacte */}
+
+                    <div className="fixed bottom-0 left-0 right-0 p-3 pointer-events-none z-50">
+
+                        <nav className="max-w-lg mx-auto bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl flex justify-around p-1 shadow-lg pointer-events-auto">
+
+                            <button onClick={() => setActiveTab('info')} className={`flex-1 flex flex-col items-center py-1.5 gap-0.5 transition-all ${activeTab === 'info' ? 'tab-active' : 'text-slate-400 opacity-60'}`}>
+
+                                <Icon name="info" size={18} />
+
+                                <span className="text-[8px] font-black uppercase tracking-tighter">Guia</span>
+
+                            </button>
+
+                            <button onClick={() => setActiveTab('dictionary')} className={`flex-1 flex flex-col items-center py-1.5 gap-0.5 transition-all ${activeTab === 'dictionary' ? 'tab-active' : 'text-slate-400 opacity-60'}`}>
+
+                                <Icon name="search" size={18} />
+
+                                <span className="text-[8px] font-black uppercase tracking-tighter">Cerca</span>
+
+                            </button>
+
+                            <button onClick={() => setActiveTab('planner')} className={`flex-1 flex flex-col items-center py-1.5 gap-0.5 transition-all ${activeTab === 'planner' ? 'tab-active' : 'text-slate-400 opacity-60'}`}>
+
+                                <Icon name="utensils" size={18} />
+
+                                <span className="text-[8px] font-black uppercase tracking-tighter">Menú</span>
+
+                            </button>
+
+                        </nav>
+
+                    </div>
+
+                </div>
+
+            );
+
+        };
+
+
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+
+        root.render(<App />);
+
+    </script>
+
+</body>
+
+</html>
